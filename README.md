@@ -91,12 +91,33 @@ CUDA_VISIBLE_DEVICES= python -m pytest tests
 ## Parity with Salt
 
 - **Optimizer steps.** On a CPU, our trainer and salt's `configure_optimizers` take bitwise identical steps on the 11.7-million-parameter GN3 model for 12 steps, with Lion and with AdamW (`tests/test_optim.py`).
-- **Gradients.** On synthetic jets in fp32 on a CPU, the largest gradient error of any tensor is 2.1 × 10⁻⁶ of that tensor's largest gradient entry.
+- **Gradients.** On synthetic jets in fp32 on a CPU, the largest gradient error of any tensor was 9.9 × 10⁻⁷ of that tensor's largest gradient entry for 256 jets (seed 0), and 2.1 × 10⁻⁶ for 512 jets (seed 1). The total losses of salt and the port were equal. The port's packed inputs round each input to fp16, and with them the largest error is about 3 × 10⁻⁴. `tools/grad_parity.py` repeats this check. Its synthetic jets differ from those of our run, and on them it gives 9.4 × 10⁻⁷ and 1.8 × 10⁻⁶.
 - **Validation loss.** With the same weights, the validation losses in salt and in our port differ by 6 × 10⁻⁹ relative.
-- **Training.** Salt and our port start from the same weights and train on the same 4 million jets for 1,000 iterations. A salt copy with each weight multiplied by (1 + 2⁻⁹ ε), with ε drawn from a standard normal distribution, is the reference for bf16 rounding noise. After 1,000 iterations, on 200,000 jets of file 197, our port's total validation loss is 0.054% above salt's, and the perturbed copy's is 0.041% above. Each task's loss is within about 0.1% of salt's.
+- **Training.** Salt and our port start from the same weights and train on the same 4 million jets for 1,000 iterations. A salt copy with each weight multiplied by (1 + 2⁻⁹ ε), with ε drawn from a standard normal distribution, is the reference for bf16 rounding noise. After 1,000 iterations, on 200,000 jets of file 197, our port's total validation loss is 0.054% above salt's, and the perturbed copy's is 0.041% above. Each task's loss is within about 0.1% of salt's. We ran this test on one NVIDIA RTX 4080 Laptop GPU (12 GB) at micro-batch 1,000 with 4 accumulated micro-batches, because salt at micro-batch 2,000 does not fit in 12 GB. It took 1 hour 37 minutes. `tools/lockstep_parity.py` repeats this test.
 - **Throughput.** On one NVIDIA L4 GPU, the compiled port trains GN3 on 6,886 jets per second and salt on 2,037, at micro-batch 2,000 with 2 accumulated micro-batches.
 
-Only the optimizer-step comparison runs from this repository.
+Both parity scripts need salt (Environment). When salt is missing, or the lockstep test lacks its data or a CUDA GPU, the script prints the reason and exits with status 0.
+
+Run the gradient check on a CPU:
+
+```bash
+python -m tools.grad_parity --jets 512 --seed 1
+python -m tools.grad_parity --jets 256 --seed 0
+```
+
+Build the lockstep inputs, then run the lockstep test on a GPU. The training jets are the first 4 million source jets of training file 175 (29.4 GB), in the order of their packed copy. The validation jets are the first 200,000 jets of `data/packed/val_197_1M` from step 2 of Commands.
+
+```bash
+mkdir -p data/lockstep
+python tools/fetch.py data/train_175.h5 29432682407 9663232a \
+  --path /eos/opendata/atlas/datascience/ATL-SOFT-PUB-2026-002/train/jetset2-release_v1.pp_output_train-full_175.h5
+python -m tagger.convert data/train_175.h5 data/packed/train_175_6M --stop 6000000 --permute --seed 1756 --nproc 12
+python tools/subset_packed.py data/packed/train_175_6M data/packed/train_175_first4M 0 4000000
+python tools/packed_to_salt_h5.py data/packed/train_175_first4M data/lockstep/train4M.h5 4000000 data/lockstep/view_train4M
+python tools/packed_to_salt_h5.py data/packed/val_197_1M data/lockstep/val200k.h5 200000 data/lockstep/view_val
+python -m tools.lockstep_parity data/lockstep/train4M.h5 data/lockstep/view_train4M data/lockstep/val200k.h5 \
+  data/lockstep/view_val runs/lockstep.json
+```
 
 ## License
 
