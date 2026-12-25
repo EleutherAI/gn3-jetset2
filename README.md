@@ -88,6 +88,42 @@ Run the tests on a CPU:
 CUDA_VISIBLE_DEVICES= python -m pytest tests
 ```
 
+## How Each Artifact Was Made
+
+- `results/runs/<run>/summary.json`: `bash scripts/train.sh <run>`. The trainer writes it after the last step.
+- `results/runs/<run>_ema<digits>*/summary.json`: the same command, which evaluates the EMA weights of each decay in `--ema` after the last step.
+- `results/runs/<run>/log.jsonl`: the same command. The trainer appends one record per event, with the fields below.
+- `results/paired/<run>.json` for the 8 runs that name a `paired_ref` in `configs/suite_plan.json`: the same command, which ends with `python -m tools.paired_eval runs/<paired_ref> runs/<run> runs/<run>/paired_eval_<run>.json`.
+- `results/paired/w6x192mu.json`: `python -m tools.paired_eval runs/w512mu runs/w6x192mu results/paired/w6x192mu.json`.
+- `results/paired/w1024mu.json`: `python -m tools.paired_eval runs/w512mu runs/w1024mu results/paired/w1024mu.json`.
+- `results/paired/cl384mu_seeds.json`: `python -m tools.paired_eval runs/cl384mu_s11 runs/cl384mu_s12 results/paired/cl384mu_seeds.json`.
+- `results/rejections.json`: `python -m tools.rejection_table <out> runs/predictions <runs>`, in four calls for four groups of runs. We merged their rows and removed a GPU-temperature field.
+- `results/size_fit.json`: `python -m tools.size_fit`.
+- `figures/fig1_rejection_relative_to_gn3`, `figures/fig2_paired_loss_change`, and `figures/fig3_compute_optimal_size` (`.pdf` and `.png`): `python -m tools.make_figures --out figures`.
+
+The run outputs recorded the paths of the machines that ran them. We rewrote those paths relative to the repository root and changed nothing else.
+
+Each line of a `log.jsonl` file is one JSON record. Every run logged training records every 100 optimizer steps.
+
+| Field | Unit | Written |
+| --- | --- | --- |
+| `event` (`"start"`), `params`, `steps_total`, `max_steps`, `world`, `micro`, `accum` | the start marker; parameters; optimizer steps; optimizer steps; processes; jets per micro-batch; micro-batches per optimizer step | once, when the process starts |
+| `caps` | padding capacity per micro-batch, in tracks (`trk`), flows (`flow`), electrons (`el`), and track pairs (`pairs`); `null` for a streamed run, which sets them from its first file | once, when the process starts |
+| `step` | optimizer steps completed | in every record after the start record |
+| `lr` | learning rate of the first parameter group, which holds the hidden matrices under CompleteP | every 100 optimizer steps and after the last step |
+| `beta1` | first-moment coefficient of that group, which OneCycleLR cycles | every 100 optimizer steps and after the last step |
+| `train/jets_classification`, `train/track_origin`, `train/track_vertexing`, `train/jet_pt_regression`, `train/loss` | loss, no unit, averaged over the micro-batches since the previous training record | every 100 optimizer steps and after the last step |
+| `gls_w` | GLS weights of the four tasks, in the order above, for the last micro-batch | every 100 optimizer steps and after the last step |
+| `jets_per_s`, `constituents_per_s`, `tokens_per_s` | jets, constituents (tracks, flows, and electrons), and tokens (constituents plus 8 register tokens per jet) per second of wall time since the previous training record | every 100 optimizer steps and after the last step |
+| `mfu` | training FLOPs per second divided by 165 × 10¹² FLOP/s | every 100 optimizer steps and after the last step |
+| `time` | Unix time in seconds | every 100 optimizer steps and after the last step |
+| `mem_GiB` | peak GPU memory that PyTorch allocated, in GiB | every 100 optimizer steps and after the last step, on a GPU |
+| `val/<task>`, `val/loss` | loss, no unit, averaged over the batches of the 490,000 validation jets | every `val_every` optimizer steps (`configs/suite_plan.json`) and after the last step |
+| `val_time_s` | seconds of validation | every `val_every` optimizer steps and after the last step |
+| `ema_decay`, `val_ema/<task>`, `val_ema/loss` | EMA decay; loss, no unit, of the EMA weights on the same validation jets | once per decay, after the last step |
+
+Seven logs begin when their run resumed from a checkpoint, because the earlier records stayed on a cloud machine that we lost: `w512lion` (from step 4,800), `w1024mu` (4,600), `w6x192mu` (19,300), `w8x168mu` (20,400), `w10x144mu` (20,100), `w256` (15,500), and `cl6x192mu_s11` (7,200).
+
 ## Parity with Salt
 
 - **Optimizer steps.** On a CPU, our trainer and salt's `configure_optimizers` take bitwise identical steps on the 11.7-million-parameter GN3 model for 12 steps, with Lion and with AdamW (`tests/test_optim.py`).
