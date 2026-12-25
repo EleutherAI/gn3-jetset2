@@ -1,6 +1,6 @@
 # GN3 on JetSet2: Training Recipe and Model Size
 
-This repository reproduces the training runs, evaluations, size fit, and figures of our report "Training Recipe and Model Size for GN3 on JetSet2".
+This repository reproduces the training runs, evaluations, size fit, and figures of our report, [Training Recipe and Model Size for GN3 on JetSet2](REPORT.md).
 GN3 is the ATLAS jet-flavor tagger that the ATLAS framework [salt](https://github.com/umami-hep/salt) trains.
 JetSet2 is the CERN Open Data record atlas-160006 ([doi:10.7483/OPENDATA.ATLAS.XEVX.LJJ2](https://doi.org/10.7483/OPENDATA.ATLAS.XEVX.LJJ2)).
 
