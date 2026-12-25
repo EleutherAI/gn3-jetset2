@@ -47,7 +47,7 @@ def _stream(a: dict, s: str, i0: int, i1: int, names: list[str], mean: np.ndarra
     valid = np.arange(cap)[None, :] < n[:, None]
     o0, o1 = int(a[f"{short}_off"][i0]), int(a[f"{short}_off"][i1])
     raw = np.asarray(a[short][o0:o1], np.float32) * std + mean
-    rows, cols = np.nonzero(valid)  # row-major, so this matches the packed token order
+    rows, cols = np.nonzero(valid)  # np.nonzero iterates in row-major order, which matches the packed token order.
     for k, v in enumerate(names):
         x[v][rows, cols] = raw[:, k]
     x["valid"] = valid

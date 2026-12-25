@@ -35,7 +35,7 @@ def _compare(ours, mw, out, loss_o, preds_s, loss_s, track_mask) -> dict:
         grads.append({"param": name, "numel": p.numel(), "max_rel": r, "max_abs": d, "norm_rel": nr, "grad_absmax": g_s.abs().max().item()})
     grads.sort(key=lambda g: -g["max_rel"])
     gmax = max(g["grad_absmax"] for g in grads)
-    # a tensor whose gradient is 0 up to rounding (the pooling gate's bias: softmax ignores a constant) has no scale to compare against
+    # Exclude tensors whose true gradient is zero, such as the shift-invariant pooling gate bias, because rounding noise has no valid reference scale.
     gated = [g for g in grads if g["grad_absmax"] >= 1e-7 * gmax]
     preds = {"jets_classification": _rel(out["jets_classification"].detach().double(), preds_s["jets"]["jets_classification"].detach().double())[0],
              "track_origin": _rel(out["track_origin"].detach().double(), preds_s["tracks"]["track_origin"].detach().double()[~track_mask])[0],

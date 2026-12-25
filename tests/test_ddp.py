@@ -59,8 +59,7 @@ def test_ddp_two_ranks_match_single_process_reference(packed: Path, tmp_path: Pa
                    check=True, capture_output=True, env=env, cwd=REPO)
     ddp = _params(tmp_path / "ddp" / f"ckpt_step{STEPS}.pt")
 
-    # Reference: one process computes both ranks' micro-batches with DDP's semantics: per-rank task losses,
-    # GLS weights from their mean (the all-reduce), gradient = mean of the per-rank gradients.
+    # Replicate two-rank DDP in one process by averaging per-rank task losses for GLS weights and averaging per-rank gradients.
     torch.manual_seed(42)
     cd = yaml.safe_load(open(CLASS_DICT))
     net = Tagger(jet_cw=cd["jets"]["flavour_label"], origin_cw=cd["tracks"]["ftagTruthOriginLabel"])
@@ -78,12 +77,12 @@ def test_ddp_two_ranks_match_single_process_reference(packed: Path, tmp_path: Pa
         opt.step(), sched.step(), opt.zero_grad(set_to_none=True)
     logged = [json.loads(x) for x in (tmp_path / "ddp/log.jsonl").read_text().splitlines()]
     ddp_rank0_loss = [r["train/loss"] for r in logged if "train/loss" in r]
-    np.testing.assert_allclose(ddp_rank0_loss, ref_rank0_loss, rtol=1e-6)  # before each update: same batches, same weights
-    # gloo sums the gradients in another order than the reference. AdamW turns rounding-level differences on
-    # near-zero gradients into update differences of up to one learning-rate step (1e-4), so the parameter
-    # check is normwise per tensor (5e-6: rounding reached 1.01e-6 on a small bias), with a max-abs bound of 1e-6.
+    np.testing.assert_allclose(ddp_rank0_loss, ref_rank0_loss, rtol=1e-6)  # Rank 0 processes identical batches with matching weights before each update.
+    # Gloo sums gradients in a different order than the single-process reference.
+    # AdamW can amplify rounding differences on near-zero gradients by up to one learning-rate step (1e-4).
+    # Use a 5e-6 relative-norm tolerance and a 1e-6 max-abs tolerance per tensor to allow for that rounding.
     for k, v in net.state_dict().items():
-        if k == "pool_net.gate_nn.bias":  # true gradient is 0 (softmax is shift-invariant): Adam steps on pure noise
+        if k == "pool_net.gate_nn.bias":  # Skip this bias because softmax is shift-invariant, so its true gradient is zero and AdamW steps on rounding noise.
             continue
         d = (ddp[k].double() - v.double())
         assert d.norm() <= 5e-6 * max(v.double().norm(), 1e-12), f"{k}: normwise rel {d.norm() / v.double().norm():.2e}"
@@ -104,7 +103,7 @@ def test_resume_reproduces_an_uninterrupted_run(packed: Path, tmp_path: Path) ->
         assert all(torch.equal(a[s], b[s]) for s in a)
     logs = {n: [json.loads(x) for x in (tmp_path / n / "log.jsonl").read_text().splitlines()] for n in ("full", "part")}
     loss = {n: {r["step"]: r["train/loss"] for r in v if "train/loss" in r} for n, v in logs.items()}
-    assert loss["full"] == loss["part"]  # every step's training loss, before and after the resume
+    assert loss["full"] == loss["part"]
     assert np.isclose(full["val"]["loss"], part["val"]["loss"], rtol=0, atol=0)
 
 

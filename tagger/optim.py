@@ -5,13 +5,13 @@ import torch
 from torch.optim import Optimizer
 
 
-# The update of lion-pytorch 0.2.5, which salt uses for GN3.
+# Implements the Lion update from lion-pytorch 0.2.5, which salt uses for GN3.
 class Lion(Optimizer):
     def __init__(self, params: Iterable, lr: float = 1e-4, betas: tuple[float, float] = (0.9, 0.99),
                  weight_decay: float = 0.0) -> None:
         if lr <= 0 or not all(0 <= b <= 1 for b in betas):
             raise ValueError(f"invalid Lion settings: lr={lr}, betas={betas}")
-        # a "betas" key, so OneCycleLR cycles beta1 as it does in salt
+        # Store momentum coefficients under "betas" so OneCycleLR cycles beta1 as in salt.
         super().__init__(params, {"lr": lr, "betas": betas, "weight_decay": weight_decay})
 
     @torch.no_grad()
@@ -40,7 +40,7 @@ _HIDDEN = re.compile(r"^(init_nets\.\d+\.net\.net\.2\.weight|encoder\.layers\.\d
 _QK_GAIN = re.compile(r"^encoder\.layers\.\d+\.attn\.fn\.[qk]_norm\.weight$")
 
 
-# CompleteP multipliers from arXiv 2610.06784, Table 1 and Eq. 10.
+# Applies the CompleteP parameter-group multipliers from arXiv 2610.06784, Table 1 and Eq. 10.
 def completep_groups(net: torch.nn.Module, width: int, depth: int, lr: float, eps: float, weight_decay: float,
                      base_width: int = 512, base_depth: int = 4, depth_lr_exp: float = 0.5) -> list[dict]:
     m_n, m_l = width / base_width, depth / base_depth
@@ -62,7 +62,7 @@ def completep_groups(net: torch.nn.Module, width: int, depth: int, lr: float, ep
             {"params": groups["base"], "lr": lr * d, "eps": eps, "weight_decay": weight_decay, "name": "base"}]
 
 
-_NS_COEF = (3.4445, -4.7750, 2.0315)  # Keller Jordan's quintic Newton-Schulz coefficients, which Moonlight also uses
+_NS_COEF = (3.4445, -4.7750, 2.0315)  # Quintic Newton-Schulz coefficients from Keller Jordan's Muon and Moonlight.
 
 
 def newton_schulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.Tensor:
@@ -98,11 +98,11 @@ class MuonAdamW(Optimizer):
                 if group["muon"]:
                     m = st.setdefault("m", torch.zeros_like(g))
                     m.lerp_(g, 1 - self.mu)
-                    u = g.lerp(m, self.mu)  # Nesterov momentum, as in Keller Jordan's Muon
+                    u = g.lerp(m, self.mu)  # Apply Nesterov momentum as in Keller Jordan's Muon.
                     k = group["splits"][i]
                     blocks = u.view(k, u.shape[0] // k, *u.shape[1:])
                     o = newton_schulz5(blocks).reshape(p.shape).to(p.dtype)
-                    scale = 0.2 * max(blocks.shape[-2], blocks.shape[-1]) ** 0.5  # Moonlight's scale (arXiv 2502.16982): about the RMS of an AdamW update
+                    scale = 0.2 * max(blocks.shape[-2], blocks.shape[-1]) ** 0.5  # Moonlight's update scale (arXiv 2502.16982) gives about the root-mean-square magnitude of an AdamW update.
                     p.mul_(1 - lr * wd).add_(o, alpha=-lr * scale)
                 else:
                     b1, b2 = group["betas"]
@@ -141,7 +141,7 @@ def muon_groups(net: torch.nn.Module, groups: list[dict], glu: bool) -> list[dic
     return out
 
 
-# Peak AdamW learning rate of arXiv 2610.06784, Eq. 11, which its authors fitted on their salt GN3 variant.
+# Computes the peak AdamW learning rate from arXiv 2610.06784, Eq. 11, fitted on that paper's salt GN3 variant.
 def lr_law(batch_jets: float, tokens: float, eta_base: float = 6.05e-4, b_ref: float = 500, kappa: float = 0.429,
            t_ref: float = 2e7, lam: float = 0.098) -> float:
     return eta_base * (batch_jets / b_ref) ** kappa * (t_ref / tokens) ** lam

@@ -32,7 +32,7 @@ def _dtype(stream: str, variables: list[str]) -> np.dtype:
 def _constituents(rng: np.random.Generator, xrng: np.random.Generator, stream: str, variables: list[str], norm: dict, n: int) -> np.ndarray:
     cap = CAPS[stream]
     counts = np.clip(rng.poisson(MEAN_COUNT[stream], n), 0 if stream != "flows" else 1, cap)
-    counts[: min(3, n)] = [cap, 0 if stream != "flows" else 1, 1][: min(3, n)]  # so the data has full and empty rows
+    counts[: min(3, n)] = [cap, 0 if stream != "flows" else 1, 1][: min(3, n)]  # Force full, empty (or single-flow), and single-entry rows to exercise edge cases.
     dt = _dtype(stream, variables)
     a = np.zeros((n, cap), dt)
     valid = np.arange(cap)[None, :] < counts[:, None]
@@ -49,7 +49,7 @@ def _constituents(rng: np.random.Generator, xrng: np.random.Generator, stream: s
             a[v] = np.where(valid, rng.choice([-1, 0, 1, 2], (n, cap)), -1)
         elif kind == np.dtype("?"):
             a[v] = valid & (rng.random((n, cap)) < 0.6)
-        elif v not in norm:  # an extra input: N(0, 1) from its own generator, so the other fields do not change
+        elif v not in norm:  # Draw extra inputs from xrng so base input fields keep the same random values for a given seed.
             a[v] = np.where(valid, xrng.standard_normal((n, cap)), np.nan).astype("f4")
         else:
             m, s = norm[v]["mean"], norm[v]["std"]
@@ -86,7 +86,7 @@ def main() -> None:
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     rng, xrng = np.random.default_rng(seed), np.random.default_rng([seed, 1])
     variables = yaml.safe_load(open(CFG))["data"]["variables"]
-    for k, more in yaml.safe_load(open(ROOT / "configs/inputs_extra.yaml")).items():  # also the extra inputs, for the --extra tests
+    for k, more in yaml.safe_load(open(ROOT / "configs/inputs_extra.yaml")).items():  # Include extra constituent columns so tests can exercise --extra conversions.
         if k != "jets":
             variables[k] = list(variables[k]) + [x for x in more if x not in variables[k]]
     norm = yaml.safe_load(open(NORM))

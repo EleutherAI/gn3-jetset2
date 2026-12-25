@@ -11,7 +11,7 @@ from tools.rejection import evaluate_module, rejections, remapped
 
 REPO = Path(__file__).resolve().parents[1]
 SPLIT = REPO / "data/packed/val_197_1M_rs"
-EMA = "0.999"  # the report's EMA decay. Decay 0.9999 differs by about 0.01% in total loss.
+EMA = "0.999"  # Evaluate only the report's 0.999 EMA decay, as 0.9999 differs by about 0.01% in total loss.
 BATCH = 2000
 
 
@@ -57,8 +57,8 @@ def main() -> None:
     for name in a.runs:
         run = Path(a.runs_dir) / name
         summ = json.loads((run / "summary.json").read_text())
-        # build_net reads the input widths from the evaluated split, because the run's own validation split may be absent.
-        # A run with other inputs then fails in load_state_dict.
+        # Point cfg to the evaluated split so build_net reads input widths even when the run's saved validation split is absent.
+        # Any run trained with different input columns fails in load_state_dict.
         cfg = Cfg(**{**remapped(summ["config"], remap), "data_dir": str(split.parent), "val": split.name})
         ck = torch.load(run / f"ckpt_step{summ['steps']}.pt", map_location="cpu", weights_only=False)
         jets = summ["steps"] * cfg.micro * cfg.accum

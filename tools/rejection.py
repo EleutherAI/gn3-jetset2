@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 REPO = Path(__file__).resolve().parents[1]
-TTBAR = (410470, 410471, 601229, 601230, 601237, 601589)  # the ttbar samples of JetSet2, by dataset ID (DSID)
+TTBAR = (410470, 410471, 601229, 601230, 601237, 601589)  # Dataset IDs (DSID) of JetSet2's top-quark pair (ttbar) samples.
 MICRO = 2000
 
 

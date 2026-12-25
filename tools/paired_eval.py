@@ -10,7 +10,7 @@ from tagger.data import exact_batch
 from tagger.train import Cfg, build_net
 from tools.rejection import remapped
 
-BATCH, N_JETS = 2000, 490_000  # 245 batches of the validation jets that training used
+BATCH, N_JETS = 2000, 490_000  # 245 batches of 2000 jets cover the 490,000 validation jets that training used.
 
 
 def _losses(run: Path, remap: list[tuple[str, ...]]) -> tuple[list[dict[str, float]], Path]:

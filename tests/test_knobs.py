@@ -54,22 +54,22 @@ def test_pair_bias_starts_as_the_baseline_and_then_learns(batch: dict) -> None:
     assert not unexpected and all(k.startswith("pair.") for k in missing)
     b = batch["R8"]
     ob, lb = base(b)
-    op, lp = pair(b)  # zero-initialised bias: the same function as the baseline
+    op, lp = pair(b)  # Pair bias starts at zero, so initial outputs match the baseline.
     for k in ob:
         torch.testing.assert_close(op[k], ob[k], rtol=1e-5, atol=1e-6)
     lp["loss"].backward()
     g = pair.pair.net.net[-1].weight.grad
-    assert torch.isfinite(g).all() and g.abs().sum() > 0  # the bias receives gradient
+    assert torch.isfinite(g).all() and g.abs().sum() > 0
     with torch.no_grad():
         pair.pair.net.net[-1].bias.fill_(0.5)
-    assert not torch.allclose(pair(b)[0]["jets_classification"], ob["jets_classification"])  # and changes the model
+    assert not torch.allclose(pair(b)[0]["jets_classification"], ob["jets_classification"])
 
 
 def test_pair_cap_bounds_every_bias(batch: dict) -> None:
     torch.manual_seed(0)
     net = Tagger(dim=64, heads=2, hidden=128, out_dim=32, pair_bias=True, pair_norm=_pair_norm(), pair_cap=5.0)
     b = batch["R8"]
-    assert net.pair(b["trk"], b["jet_x"][:, 1], b["ix"], 128).abs().max() == 0  # zero-initialised: starts as the baseline
+    assert net.pair(b["trk"], b["jet_x"][:, 1], b["ix"], 128).abs().max() == 0  # Zero initialization keeps the initial bias at zero even when pair_cap is active.
     with torch.no_grad():
         net.pair.net.net[-1].weight.fill_(100.0)
     t = net.pair(b["trk"], b["jet_x"][:, 1], b["ix"], 128)
@@ -89,7 +89,7 @@ def test_pair_bias_gpu_path_matches_the_cpu_path(batch: dict) -> None:
     bg = {k: (v.cuda() if torch.is_tensor(v) else {kk: vv.cuda() if torch.is_tensor(vv) else vv for kk, vv in v.items()}
               if isinstance(v, dict) else v) for k, v in b.items()}
     oc, _ = cpu(b, compute_loss=False)
-    og, _ = gpu(bg, compute_loss=False)  # fp32 padded SDPA (eager) against the CPU per-jet path
+    og, _ = gpu(bg, compute_loss=False)  # Compare eager fp32 padded SDPA against the CPU per-jet path before testing compiled bf16.
     for k in oc:
         torch.testing.assert_close(og[k].cpu(), oc[k], rtol=2e-4, atol=2e-5)
     comp = torch.compile(gpu)
@@ -113,11 +113,11 @@ def test_pair_bias_gradients_on_gpu_match_the_cpu_path(batch: dict, compiled: bo
     bg = {k: (v.cuda() if torch.is_tensor(v) else {kk: vv.cuda() if torch.is_tensor(vv) else vv for kk, vv in v.items()}
               if isinstance(v, dict) else v) for k, v in b.items()}
     cpu(b)[1]["loss"].backward()
-    (torch.compile(gpu) if compiled else gpu)(bg)[1]["loss"].backward()  # fp32 on both sides
+    (torch.compile(gpu) if compiled else gpu)(bg)[1]["loss"].backward()  # Run in fp32 on both devices to compare gradients without autocast rounding.
     bad = {}
     gmax = max(p.grad.norm().item() for p in cpu.parameters() if p.grad is not None)
     for (n, pc), (_, pg) in zip(cpu.named_parameters(), gpu.named_parameters()):
-        # skip zero-gradient tensors (the pooling gate's bias: softmax ignores a constant), where only rounding is left
+        # Skip near-zero-gradient tensors, such as the shift-invariant pooling gate bias, where only rounding noise remains.
         if pc.grad is None or pc.grad.norm().item() < 1e-6 * gmax:
             continue
         rel = ((pg.grad.cpu() - pc.grad).norm() / pc.grad.norm().clamp(min=1e-12)).item()
@@ -170,7 +170,7 @@ def test_vertex_mf_keeps_the_base_init_and_learns(batch: dict) -> None:
         L["loss"].backward()
         assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in net.mf.parameters())
         opt.step()
-    assert L["vertex_mf"].item() < 0.85 * first, (first, L["vertex_mf"].item())  # synthetic labels are random
+    assert L["vertex_mf"].item() < 0.85 * first, (first, L["vertex_mf"].item())  # Use a modest 0.85 drop threshold because the synthetic labels are random.
 
 
 def test_loss_mix_and_task_boost_set_the_task_weights(batch: dict) -> None:

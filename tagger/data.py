@@ -4,9 +4,9 @@ import numpy as np
 import torch
 
 STREAMS = ("trk", "flow", "el")
-NFEAT = {"trk": 24, "flow": 5, "el": 28}  # the salt config's inputs; a split packed with --extra has more
+NFEAT = {"trk": 24, "flow": 5, "el": 28}  # Input feature counts from salt's GN3 config, before any columns added with --extra.
 JET_KEYS = ("jet_x", "flavour", "pt_target", "weight", "counts")
-PAD_GROUP = 16
+PAD_GROUP = 16  # Split padding into 16-token segments to avoid quadratic attention cost on one large padding block.
 
 
 class Shard:

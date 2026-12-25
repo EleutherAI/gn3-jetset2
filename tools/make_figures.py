@@ -17,15 +17,15 @@ from tools.size_fit import C_LOW, C_TOP
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "figures"
 
-# light and c-jets in the rejection selection: ttbar jets of 20 to 250 GeV in the resampled validation split
+# Light-jet and c-jet counts among top-quark pair (ttbar) jets with pT from 20 to 250 GeV in the resampled validation split.
 N_LIGHT = 107_157
 N_C = 24_266
 
 ARMS = ["GN3 with Muon", "Ours 6 × 192", "Ours 8 × 168", "Ours 10 × 144"]
-COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # each arm keeps its color in every figure
+COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # Keep one consistent color per training arm across all figures.
 MAGENTA = "#ee7fac"
 GRAY = "#7a7a7a"
-TEXT_WIDTH = 6.5  # inches: the report's text width, so figures print at scale 1
+TEXT_WIDTH = 6.5  # Report text width in inches so figures render at scale 1 without rescaling.
 TEXT = "#191919"
 TEXT2 = "#666666"
 
@@ -45,7 +45,7 @@ def _row(run: str, weights: str) -> Row:
 
 
 def _ratio_95(rej_arm: float, rej_ref: float, n_bkg: int) -> tuple[float, float, float]:
-    # independent Poisson counts; the arms share their jets, so this overstates the noise
+    # Assume independent Poisson passing counts, which overstates the ratio noise because the arms share validation jets.
     n_arm, n_ref = n_bkg / rej_arm, n_bkg / rej_ref
     r = rej_arm / rej_ref
     se = math.sqrt(1 / n_arm + 1 / n_ref)
@@ -99,8 +99,8 @@ def _text_clashes(fig: Figure, dpi: int) -> list[str]:
     fig.set_dpi(dpi)
     fig.canvas.draw()
     r = fig.canvas.get_renderer()
-    pad = dpi / 72 * 0.5  # half a point of clearance
-    hidden = set()  # tick labels outside the view interval, which matplotlib does not draw
+    pad = dpi / 72 * 0.5  # Add 0.5 pt of clearance around each text bounding box.
+    hidden = set()  # Exclude tick labels outside the visible axis range because matplotlib does not render them.
     for ax in fig.axes:
         for axis in (ax.xaxis, ax.yaxis):
             lo, hi = sorted(axis.get_view_interval())
@@ -132,7 +132,7 @@ def _text_clashes(fig: Figure, dpi: int) -> list[str]:
             if line.get_marker() not in ("None", None, "", " "):
                 half = line.get_markersize() / 2 * dpi / 72
                 for x, y in xy:
-                    if line.get_marker() == "_":  # error-bar cap: a horizontal stroke
+                    if line.get_marker() == "_":  # Error-bar caps draw only a horizontal line segment, without vertical height.
                         shape = np.array([[x - half, y], [x + half, y]])
                     else:
                         shape = np.array([[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half], [x - half, y - half]])
@@ -192,7 +192,7 @@ def rejection_figure() -> None:
         ax.set_ylim(0, 2.45)
         ax.set_title(title, loc="left", color=TEXT)
     axes[0].set_ylabel("Rejection Relative to GN3 Published\n(Higher Is Better)")
-    # the reference line's legend goes in the title row, clear of the bars and of the line
+    # Place the reference-line legend in the title row so it does not overlap the bars or the dashed line.
     axes[1].legend([Line2D([0], [0], color=TEXT2, linestyle=(0, (3, 2)), linewidth=0.8)], ["GN3 Published (Ratio of 1)"],
                    loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False, handlelength=2.4, borderaxespad=0.2)
     fig.suptitle("Rejection at 77% b-Jet Efficiency Relative to GN3's Published Recipe", x=0.01, ha="left")
@@ -216,12 +216,12 @@ SMALL_STEPS = [
     Step("8 × 168\n→ 10 × 144", "results/paired/cl10x144mu_s11.json", 10),
     Step("10 × 144\n→ 12 × 128", "results/paired/cl12x128mu_s11.json", 12),
 ]
-LAYER_COLORS = {6: COLORS[1], 8: COLORS[2], 10: COLORS[3], 12: MAGENTA}  # 6, 8, and 10 layers keep their Figure 1 colors
+LAYER_COLORS = {6: COLORS[1], 8: COLORS[2], 10: COLORS[3], 12: MAGENTA}  # Reuse the Figure 1 arm colors for 6, 8, and 10 layers.
 
 
 def _paired_change(path: str, swap: bool = False) -> tuple[float, float]:
     t = json.loads((ROOT / path).read_text())["tasks"]["loss"]
-    # The file's "ref" is the comparison's candidate when swap is set (Lion's file pairs it against Muon).
+    # Swap ref and cand when swap is True because w512lion.json stores w512mu as ref and w512lion as cand.
     base, other = (t["cand"], t["ref"]) if swap else (t["ref"], t["cand"])
     return 100 * (other - base) / base, 100 * 1.96 * t["se"] / base
 
@@ -252,8 +252,8 @@ def size_figure() -> None:
     e = json.loads((ROOT / "results/size_fit.json").read_text())
     n_low, n_top = e["n_star_low"], e["n_star_top"]
     (low_lo, low_hi), (top_lo, top_hi) = e["n_star_low_corners_min_max"], e["n_star_top_corners_min_max"]
-    a_lo, a_hi = (round(a, 2) for a in e["a_gaussian_16_84"])  # rounded to 0.28 and 0.75, as the report states them
-    a_cd = 0.10  # Carpe Datum's exponent for training FLOPs (arXiv 2611.31311)
+    a_lo, a_hi = (round(a, 2) for a in e["a_gaussian_16_84"])  # Round to two decimals (0.28 and 0.75) to match the values printed in the report.
+    a_cd = 0.10  # Carpe Datum's training-FLOP scaling exponent (arXiv 2611.31311).
     ks = [10 ** (j / 20) for j in range(0, 61)]
     c = [C_TOP * k for k in ks]
 

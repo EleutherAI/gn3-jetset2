@@ -19,7 +19,7 @@ class ResampleConfig:
 
 
 def acceptance(weight: np.ndarray, flavour: np.ndarray, clip: float, flavour_mean_weight: tuple[float, ...]) -> np.ndarray:
-    # JetSet2's weight also equalises the classes. GN3 resampled only the kinematics, so divide by each flavour's mean weight.
+    # JetSet2's weight balances class counts as well as kinematics. Divide by each flavor's mean weight so resampling adjusts only kinematics, as in GN3.
     w_kin = np.asarray(weight, np.float64) / np.asarray(flavour_mean_weight, np.float64)[np.asarray(flavour, np.int64)]
     return np.minimum(1.0, w_kin / clip)
 

@@ -70,7 +70,7 @@ class ShardStream:
                  delete_consumed: bool = True) -> None:
         self.shards, self.workdir, self.fetch, self.pack = shards, Path(workdir), fetch, pack
         self.start, self.ahead, self.delete_consumed = start, ahead, delete_consumed
-        self.events: list[tuple[str, int]] = []  # for tests and logs
+        self.events: list[tuple[str, int]] = []  # Record shard events for tests and logs.
 
     def _prepare(self, i: int) -> Path:
         spec = self.shards[i]
@@ -87,7 +87,7 @@ class ShardStream:
         self.workdir.mkdir(parents=True, exist_ok=True)
         q: queue.Queue = queue.Queue()
         stop = threading.Event()
-        # ahead + 1 slots, so at most ahead + 1 shards are on disk at once
+        # Cap concurrent slots at ahead + 1 so at most ahead + 1 shards occupy disk at once.
         slots = threading.Semaphore(self.ahead + 1)
 
         def worker() -> None:
@@ -101,7 +101,7 @@ class ShardStream:
                     path = self._prepare(i)
                     self.events.append(("ready", i))
                     q.put((i, path))
-            except BaseException as e:  # pass the failure on, so the consumer does not wait forever
+            except BaseException as e:  # Forward worker exceptions to the queue so the consumer does not block forever.
                 q.put(e)
                 return
             q.put(None)
@@ -130,13 +130,13 @@ class StreamLoader:
         self.shard, self.offset, self.start_offset = stream.start, 0, 0
 
     def __len__(self) -> int:
-        return sys.maxsize  # a stream has no epoch length; the trainer's schedule comes from --sched_steps
+        return sys.maxsize  # Streams have no fixed epoch length, so the trainer takes the schedule length from --sched_steps.
 
     def __iter__(self) -> Iterator[dict]:
         first = True
         for i, path in self.stream:
             ld = Loader([path], self.B, self.device, R=self.R, shuffle=True, seed=self.seed + i, prefetch=self.prefetch)
-            # padding capacities come from the first shard, so step shapes stay static and a compiled model does not recompile
+            # Fix padding capacities from the first shard so tensor shapes remain static and torch.compile does not recompile.
             if self.caps is None:
                 self.caps = {k: int(v * self.margin) + 1 for k, v in ld.caps.items()}
             over = {k: (v, self.caps[k]) for k, v in ld.caps.items() if v > self.caps[k]}

@@ -69,13 +69,13 @@ class Cfg:
     base_width: int = 512
     base_depth: int = 4
     depth_lr_exp: float = 0.5
-    mlp: str = "glu"  # GN3's gated MLP
-    pool: str = "attn"  # GN3's attention pooling
+    mlp: str = "glu"  # Matches GN3's gated MLP.
+    pool: str = "attn"  # Matches GN3's attention pooling.
     fourier: int = 0
     pair_bias: bool = False
     pair_cap: float = 0.0
     vertex_mf: bool = False
-    loss_mix: str = "gls"  # salt's GLS loss mode
+    loss_mix: str = "gls"  # Matches salt's GLS loss mode.
     task_boost: str = ""
     stream_extra: str = ""
     stream_norm_extra: str = ""
@@ -192,7 +192,7 @@ class Run:
         torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = cfg.bf16_reduced_reduction
         torch.manual_seed(cfg.seed)
         self.net = build_net(cfg).to(self.dev)
-        if cfg.vertex_mf and self.world > 1:  # DDP would need find_unused_parameters for the unused pairwise vertexing head
+        if cfg.vertex_mf and self.world > 1:  # DDP requires find_unused_parameters when the pairwise vertexing head is unused.
             raise NotImplementedError("vertex_mf runs use one process")
         self.n_params = sum(p.numel() for p in self.net.parameters())
         self.model = DDP(self.net, device_ids=[self.dev.index] if self.dev.type == "cuda" else None) if self.ddp else self.net
@@ -237,7 +237,7 @@ class Run:
             self.opt.load_state_dict(ck["opt"])
             self.sched.load_state_dict(ck["sched"])
             self.step, self.best = ck["step"], ck.get("best", math.inf)
-            torch.set_rng_state(ck["torch_rng"].cpu())  # map_location moved it to the GPU; the CPU generator needs a CPU tensor
+            torch.set_rng_state(ck["torch_rng"].cpu())  # Move the RNG state back to CPU because map_location placed it on the GPU.
             np.random.set_state(ck["np_rng"])
             if self.ema:
                 if "ema" not in ck:
@@ -248,11 +248,11 @@ class Run:
                 self.train.stream.start, self.train.start_offset = ck["stream"]["shard"], ck["stream"]["offset"]
                 self.train.caps = ck["stream"]["caps"]
             else:
-                self.train.start = self.step * cfg.accum  # so the resumed run continues the checkpoint's data order
+                self.train.start = self.step * cfg.accum  # Skip already consumed micro-batches so a resumed run preserves the data order.
         self.log = open(self.dir / "log.jsonl", "a") if self.rank == 0 else None
 
     def make_opt(self):
-        # adamw_parity and lion_parity build the optimizer and OneCycleLR as salt's configure_optimizers does.
+        # adamw_parity and lion_parity construct the optimizer and OneCycleLR to match salt's configure_optimizers.
         c = self.cfg
         if c.param == "completep":
             if c.optimizer not in ("adamw_parity", "muon"):
@@ -275,7 +275,7 @@ class Run:
                 return opt, torch.optim.lr_scheduler.LambdaLR(opt, f)
             if c.sched != "onecycle":
                 raise ValueError(f"unknown schedule {c.sched!r}; expected onecycle or wsd")
-            # the optimizer's own groups, because muon_groups can split one (the MaskFormer decoder's matrices)
+            # Read max_lr from opt.param_groups because muon_groups can split the MaskFormer decoder's matrices into an extra group.
             sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in opt.param_groups], total_steps=self.total,
                                                         div_factor=c.lr_max / c.lr_initial, final_div_factor=c.lr_initial / c.lr_end,
                                                         pct_start=c.pct_start, cycle_momentum=True)
@@ -409,7 +409,7 @@ class Run:
                 val = self.validate()
                 self.write({"step": self.step, **{f"val/{k}": v for k, v in val.items()}, "val_time_s": time.time() - tv})
                 is_best = val["jets_classification"] < self.best
-                self.best = min(self.best, val["jets_classification"])  # before saving, so a resume restores it
+                self.best = min(self.best, val["jets_classification"])  # Update self.best before saving so resuming from this checkpoint restores the updated best loss.
                 self.save(f"step{self.step}", val)
                 if is_best:
                     self.save("best", val)

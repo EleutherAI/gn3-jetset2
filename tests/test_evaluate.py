@@ -37,13 +37,13 @@ def test_rejection_exact_on_constructed_scores() -> None:
     fl = np.concatenate([np.zeros(n_b, int), np.full(len(d_light), 3), np.ones(len(d_c), int)])
     rej, cuts = ev.rejections(d, fl)
     for e in ev.WPS:
-        k = int(np.ceil(e * n_b)) - 1  # the convention: cut = (k+1)-th highest b discriminant
+        k = int(np.ceil(e * n_b)) - 1  # Match wquantile_cut, which places the threshold at the (k + 1)-th highest b-jet discriminant.
         cut = np.sort(d_b)[::-1][k]
         assert cuts[e] == cut
-        assert ((d_b > cut).sum()) == k  # b efficiency at the cut is k / n_b, within 1/n_b of e
+        assert ((d_b > cut).sum()) == k  # Strict inequality excludes the threshold jet, so b-jet efficiency is k / n_b, within 1 / n_b of e.
         assert rej[("light", e)] == pytest.approx(len(d_light) / (d_light > cut).sum(), rel=1e-12)
         assert rej[("c", e)] == pytest.approx(len(d_c) / (d_c > cut).sum(), rel=1e-12)
-        assert np.isinf(rej[("tau", e)])  # no tau jets: rejection is infinite, not an error
+        assert np.isinf(rej[("tau", e)])  # An empty background class produces infinite rejection.
 
 
 def test_rejection_matches_analytic_value_at_large_n() -> None:
@@ -53,7 +53,7 @@ def test_rejection_matches_analytic_value_at_large_n() -> None:
     fl = np.concatenate([np.zeros(len(d_b), int), np.full(len(d_l), 2)])
     rej, _ = ev.rejections(d, fl)
     for e in ev.WPS:
-        cut = 1 - e  # b uniform on (0, 1)
+        cut = 1 - e  # Analytic threshold for b-jet scores drawn uniformly from (0, 1).
         assert rej[("light", e)] == pytest.approx(1.5 / (0.5 - cut), rel=5e-3)
 
 

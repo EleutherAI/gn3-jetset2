@@ -12,17 +12,17 @@ from tagger.convert import JETSET2
 from tagger.resample import ResampleConfig, accept, class_weights
 
 REPO = Path(__file__).resolve().parents[1]
-PT_SCALE = (40.0, 45.0, 55.0, 60.0, 70.0, 80.0)  # GeV, exponential above 20 GeV, per flavour
-ETA_TILT = (-0.6, -0.3, 0.0, 0.2, 0.4, 0.6)  # |eta| density 1 + a (2|eta|/2.5 - 1) on [0, 2.5]
-TARGET_SCALE = 50.0  # target: exponential pT with this scale, uniform |eta|
-CLASS_FACTOR = (0.7, 1.7, 3.4, 0.8, 0.4, 4.5)  # the release weight also balances classes; the sampler must remove this
+PT_SCALE = (40.0, 45.0, 55.0, 60.0, 70.0, 80.0)  # Per-flavor exponential pT scales in GeV above 20 GeV.
+ETA_TILT = (-0.6, -0.3, 0.0, 0.2, 0.4, 0.6)  # Per-flavor slope a in the |eta| density 1 + a * (2 * |eta| / 2.5 - 1) on [0, 2.5].
+TARGET_SCALE = 50.0  # Target distribution has exponential pT with scale 50.0 GeV and uniform |eta|.
+CLASS_FACTOR = (0.7, 1.7, 3.4, 0.8, 0.4, 4.5)  # Synthetic class-balancing factors that the sampler must divide out, as with JetSet2's weights.
 
 
 def _jets(n_per: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     fl = np.repeat(np.arange(6), n_per)
     s, a = np.array(PT_SCALE)[fl], np.array(ETA_TILT)[fl]
     pt = 20 + rng.exponential(s)
-    u = rng.random(len(fl))  # inverse CDF of 1 + a (2x - 1) on [0, 1]
+    u = rng.random(len(fl))  # Sample x via the inverse CDF of 1 + a * (2 * x - 1) on [0, 1].
     x = np.where(np.abs(a) < 1e-9, u, ((a - 1) + np.sqrt((1 - a) ** 2 + 4 * a * u)) / (2 * a))
     eta = 2.5 * x
     w_kin = (np.exp(-(pt - 20) / TARGET_SCALE) / TARGET_SCALE) / (np.exp(-(pt - 20) / s) / s) / (1 + a * (2 * x - 1))
@@ -41,7 +41,7 @@ def test_resampled_flavours_match_the_target_in_pt_and_eta() -> None:
     mean_w = tuple(float(w[fl == k].mean()) for k in range(6))
     cfg = ResampleConfig(clip=3.0, flavour_mean_weight=mean_w, jet_class_weights=(1.0,) * 6, origin_class_weights=(1.0,) * 8)
     keep = accept(w, fl, cfg, seed=1)
-    pt_edges = np.linspace(20, 120, 11)  # the kinematic weight stays below the clip here for every flavour
+    pt_edges = np.linspace(20, 120, 11)  # Restrict the chi-squared check to pT < 120 GeV where every flavor's kinematic weight is below the clip.
     pt_probs = np.diff(-np.exp(-(pt_edges - 20) / TARGET_SCALE))
     eta_edges = np.linspace(0, 2.5, 6)
     eta_probs = np.diff(eta_edges)
@@ -50,10 +50,10 @@ def test_resampled_flavours_match_the_target_in_pt_and_eta() -> None:
         in_pt = sel & (pt < 120)
         assert _chi2_ndf(pt[in_pt], pt_edges, pt_probs) < 3, f"flavour {k} pT"
         assert _chi2_ndf(eta[in_pt], eta_edges, eta_probs) < 3, f"flavour {k} |eta|"
-    raw = (fl == 0) & (pt < 120)  # the test has power: unresampled flavour 0 is far from the target
+    raw = (fl == 0) & (pt < 120)  # Confirm test power by checking that unresampled flavor 0 fails the target chi-squared threshold.
     assert _chi2_ndf(pt[raw], pt_edges, pt_probs) > 50 and _chi2_ndf(eta[raw], eta_edges, eta_probs) > 50
     frac = np.array([(keep & (fl == k)).sum() for k in range(6)]) / (fl >= 0).sum()
-    assert np.allclose(frac / frac.mean(), 1, atol=0.05)  # class balancing in the weight is removed: equal flavours stay equal
+    assert np.allclose(frac / frac.mean(), 1, atol=0.05)  # Verify that removing class-balancing factors keeps equal flavor counts equal.
 
 
 def test_class_weights_use_gn3s_formula() -> None:
@@ -86,7 +86,7 @@ def test_convert_keeps_exactly_the_accepted_jets_and_is_deterministic(tmp_path: 
     for f in (tmp_path / "a").glob("*.npy"):
         x, y = np.load(f), np.load(tmp_path / "b" / f.name)
         assert np.array_equal(x, y, equal_nan=np.issubdtype(x.dtype, np.floating)), f.name
-    assert not np.array_equal(np.sort(np.load(tmp_path / "c/src_idx.npy")), want)  # another seed, another draw
+    assert not np.array_equal(np.sort(np.load(tmp_path / "c/src_idx.npy")), want)
     meta = json.loads((tmp_path / "a/meta.json").read_text())
     assert meta["n_jets"] == len(want) and meta["resample"]["accepted"] == len(want)
     off = np.load(tmp_path / "a/trk_off.npy")

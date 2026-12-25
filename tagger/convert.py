@@ -43,7 +43,7 @@ def decode(args):
     vs = variables(extra)
     npar = norm_params(vs, norm_extra)
     out, stats = {}, {}
-    # The resampling mask applies before anything is written, so a shard writes only its accepted jets.
+    # Apply the resampling mask during chunk decoding so rejected jets are neither normalized nor written to disk.
     m = np.ones(b - a, bool) if keep_path is None else np.load(keep_path, mmap_mode="r")[a:b].astype(bool)
     out["src_idx"] = np.arange(a, b, dtype=np.int64)[m]
     with h5py.File(src, "r") as f:

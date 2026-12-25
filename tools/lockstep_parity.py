@@ -13,7 +13,7 @@ import torch
 import yaml
 
 TASKS = ("jets_classification", "track_origin", "track_vertexing", "jet_pt_regression", "loss")
-LRS = {"initial": 2e-8, "max": 1e-4, "end": 2e-6, "pct_start": 0.01, "weight_decay": 1e-5}  # salt's GN3EPCLV01 schedule
+LRS = {"initial": 2e-8, "max": 1e-4, "end": 2e-6, "pct_start": 0.01, "weight_decay": 1e-5}  # Learning-rate schedule and weight decay from salt's GN3EPCLV01 config.
 
 
 def _skip(reason: str) -> None:
@@ -85,9 +85,9 @@ def main() -> None:
     ours.load_state_dict({k[len("model."):]: v for k, v in salt.state_dict().items()
                           if k.startswith("model.") and not k.endswith("loss.weight") and "register_mask" not in k}, strict=False)
     ours.to(dev)
-    # the reference for bf16 rounding noise: salt with each weight multiplied by (1 + 2**-9 * N(0, 1))
+    # Build a perturbed salt copy as the reference for bf16 rounding noise.
     noisy = copy.deepcopy(salt)
-    noisy.trainer = cli.trainer  # deepcopy drops the Lightning trainer link that total_loss reads
+    noisy.trainer = cli.trainer  # Reattach the Lightning trainer reference because deepcopy clears it and total_loss reads it.
     g = torch.Generator(device=dev).manual_seed(1)
     with torch.no_grad():
         for p in noisy.parameters():

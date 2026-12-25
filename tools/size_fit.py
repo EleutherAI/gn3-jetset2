@@ -8,15 +8,15 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 _PARAMS = {256: 3188113, 384: 6758545, 512: 11738001, 1024: 45746065}
-_SEED_SD = 0.00034  # seed SD of the total loss: the 0.048% paired gap of cl384mu_s11 and cl384mu_s12, over sqrt(2)
+_SEED_SD = 0.00034  # Seed standard deviation of total loss, equal to the 0.048% paired gap between cl384mu_s11 and cl384mu_s12 divided by sqrt(2).
 C_LOW, C_TOP = 1.4154e17, 5.46e17
 _C_RATIO = 3.86
-# (GFLOP per jet, parameters) of five run shapes, as configs/suite_plan.json lists them
+# Pairs of (GFLOP per jet, parameter count) for five model shapes from configs/suite_plan.json.
 _SHAPES = {"4x384": (1.562, 6_758_545), "4x512": (2.726, 11_738_001), "4x1024": (10.891, 45_746_065),
            "6x192": (0.610, 2_672_785), "10x144": (0.5761, 2_473_297)}
-_TRAIN_JETS = 9_859_015_723  # jets in JetSet2's 198 training files, file 197 included
-_ACCEPTED = 0.4914  # fraction of jets that resampling keeps
-_A_CD = 0.10  # Carpe Datum's exponent for training FLOPs (arXiv 2611.31311, section 4.3)
+_TRAIN_JETS = 9_859_015_723  # Total jets across JetSet2's 198 training files, with file 197 included.
+_ACCEPTED = 0.4914  # Fraction of JetSet2 training jets kept by flavor resampling.
+_A_CD = 0.10  # Carpe Datum's training-FLOP scaling exponent (arXiv 2611.31311, section 4.3).
 
 
 def _final_loss(runs: Path, run: str) -> float:
@@ -38,7 +38,7 @@ def _moved(points: list[tuple[int, float]], rel: list[float]) -> list[tuple[int,
 
 def _fit(runs: Path) -> dict:
     low = [(_PARAMS[w], _final_loss(runs, r)) for w, r in ((256, "cl256mu_s11"), (384, "cl384mu_s11"), (512, "rc512mu4"))]
-    # w1024 under spectral muP: w1024mu's loss less the 0.26% that spectral muP gained at width 1024 in a screen
+    # Estimate width-1024 loss under spectral muP by reducing w1024mu's loss by the 0.26% gain from a short width-1024 comparison.
     w1024_sp = _final_loss(runs, "w1024mu") * (1 - 0.0026)
     top = [(_PARAMS[384], _final_loss(runs, "w384mu")), (_PARAMS[512], _final_loss(runs, "w512mu")), (_PARAMS[1024], w1024_sp)]
     n_low, n_top = _vertex(low), _vertex(top)
@@ -73,7 +73,7 @@ def _sig3(x: float, unit: str) -> str:
 
 def _tables(e: dict) -> None:
     n_top = e["n_star_top"]
-    a_lo, a_hi = (round(a, 2) for a in e["a_gaussian_16_84"])  # rounded to 0.28 and 0.75, as the report states them
+    a_lo, a_hi = (round(a, 2) for a in e["a_gaussian_16_84"])  # Round to two decimals (0.28 and 0.75) to match the values printed in the report.
     flops_per_param = sum(g * 1e9 / p for g, p in _SHAPES.values()) / len(_SHAPES)
     one_pass = _TRAIN_JETS * _ACCEPTED
     print(f"a = {e['a']:.3f}; 68% range {a_lo:.2f} to {a_hi:.2f}; {flops_per_param:.1f} FLOPs per parameter per jet")

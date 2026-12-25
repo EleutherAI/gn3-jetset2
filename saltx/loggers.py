@@ -1,6 +1,7 @@
 from lightning.pytorch.loggers import CSVLogger
 
 
+# Salt reads Comet-style url and log_asset attributes on logger.experiment, so this wrapper supplies them for local CSV logging.
 class _Exp:
     url = ""
 

@@ -38,7 +38,7 @@ def test_lion_is_bitwise_identical_to_lion_pytorch() -> None:
         for a, b in zip(ours, ref):
             assert torch.equal(a, b)
             assert torch.equal(o.state[a]["exp_avg"], r.state[b]["exp_avg"])
-    assert o.param_groups[0]["betas"] == r.param_groups[0]["betas"]  # OneCycleLR cycles beta1 on both
+    assert o.param_groups[0]["betas"] == r.param_groups[0]["betas"]  # Verify that OneCycleLR cycled beta1 identically on both optimizers.
 
 
 @pytest.fixture(scope="module")
@@ -76,7 +76,7 @@ def test_trainer_optimizer_steps_match_salt(salt_name: str, port_name: str, synt
 
     salt_params = dict(mw.named_parameters())
     port_params = dict(port.named_parameters())
-    assert {"model." + k for k in port_params} == set(salt_params)  # salt optimises exactly the model's parameters
+    assert {"model." + k for k in port_params} == set(salt_params)  # Salt optimizes the exact same parameters as the port.
     g = torch.Generator().manual_seed(1)
     for step in range(12):
         for k, p in port_params.items():
@@ -119,8 +119,8 @@ def test_completep_multipliers_follow_table_1() -> None:
     assert groups["hidden"]["eps"] == pytest.approx(0.5e-8)
     assert groups["qk_gain"]["lr"] == pytest.approx(1e-3 / 2 * d) and groups["qk_gain"]["eps"] == pytest.approx(0.5e-8)
     assert groups["base"]["lr"] == pytest.approx(1e-3 * d) and groups["base"]["eps"] == 1e-8
-    assert len(groups["qk_gain"]["params"]) == 2 * 8  # q and k gains in every layer
-    assert len(groups["hidden"]["params"]) == 3 + 4 * 8 + 1  # init nets, 4 matrices per layer, encoder out_proj
+    assert len(groups["qk_gain"]["params"]) == 2 * 8  # Expect one q gain and one k gain in each of the 8 layers.
+    assert len(groups["hidden"]["params"]) == 3 + 4 * 8 + 1  # Expect 3 init-net matrices, 4 matrices per layer across 8 layers, and encoder.out_proj.
     assert all(layer.branch == 0.5 for layer in net.encoder.layers)
     assert sum(len(g["params"]) for g in groups.values()) == len(list(net.parameters()))
 
@@ -130,7 +130,7 @@ def test_newton_schulz_pushes_singular_values_towards_one() -> None:
 
     torch.manual_seed(0)
     q, _ = torch.linalg.qr(torch.randn(64, 64))
-    square = q @ torch.diag(torch.empty(64).uniform_(0.2, 2.0)) @ q.T  # moderate conditioning, as for gradients
+    square = q @ torch.diag(torch.empty(64).uniform_(0.2, 2.0)) @ q.T  # Use moderate singular-value conditioning representative of neural-network gradients.
     for g in (torch.randn(128, 32), torch.randn(32, 128), 3.0 * square):
         s = torch.linalg.svdvals(newton_schulz5(g).float())
         assert 0.3 < s.min() and s.max() < 1.6, (tuple(g.shape), s.min(), s.max())
@@ -154,7 +154,7 @@ def test_muon_first_update_has_adamw_like_rms_and_adamw_groups_match_torch() -> 
         opt.step()
         ref_opt.step()
         rms = (w.detach() - before).pow(2).mean().sqrt().item()
-        assert 0.15 < rms < 0.3, rms  # Moonlight: 0.2 sqrt(max(A, B)) times an orthogonal update gives RMS about 0.2
+        assert 0.15 < rms < 0.3, rms  # Under Moonlight's 0.2 * sqrt(max(A, B)) scaling, an orthogonal update has root-mean-square magnitude near 0.2.
     torch.testing.assert_close(b.detach(), ref.detach(), rtol=1e-6, atol=1e-7)
 
 
@@ -171,7 +171,7 @@ def test_muon_groups_put_hidden_matrices_on_muon_with_qkv_and_glu_blocks() -> No
     assert split["encoder.layers.0.attn.fn.in_proj_weight"] == 3 and split["encoder.layers.0.dense.fn.in_proj.weight"] == 2
     assert all(k == 1 for n, k in split.items() if "in_proj" not in n)
     others = {names[id(p)] for g in groups if not g.get("muon") for p in g["params"]}
-    assert "init_nets.0.net.net.0.weight" in others and not any(n.startswith("tasks.") for n in split)  # input layers and heads on AdamW
+    assert "init_nets.0.net.net.0.weight" in others and not any(n.startswith("tasks.") for n in split)  # Input projections and task heads must use AdamW.
 
 
 def test_muon_trains_the_tagger_one_short_run(tmp_path) -> None:
@@ -256,7 +256,7 @@ def test_wsd_schedule_warms_up_like_onecycle_holds_then_decays_linearly() -> Non
     for _ in range(1000):
         opt.step()
         sched.step()
-    assert all(abs(g["lr"] - g["initial_lr"] * 1e-3) < 1e-15 for g in opt.param_groups)  # end = lr_end / lr_max
+    assert all(abs(g["lr"] - g["initial_lr"] * 1e-3) < 1e-15 for g in opt.param_groups)  # Final factor equals lr_end / lr_max (1e-6 / 1e-3).
 
 
 def test_muon_width_exponent_scales_only_the_hidden_lr() -> None:
@@ -267,7 +267,7 @@ def test_muon_width_exponent_scales_only_the_hidden_lr() -> None:
                   muon_width_exp=e)
         opt, _ = Run.make_opt(SimpleNamespace(net=net, total=10, cfg=cfg))
         lrs[e] = {g["name"]: g["max_lr"] for g in opt.param_groups}
-    assert abs(lrs[-1.0]["hidden"] - 5e-4) < 1e-12  # m_N = 2: CompleteP's lr / m_N
+    assert abs(lrs[-1.0]["hidden"] - 5e-4) < 1e-12  # Width ratio m_N is 2, so CompleteP scales hidden lr by 1 / 2.
     assert abs(lrs[-0.5]["hidden"] / lrs[-1.0]["hidden"] - 2**0.5) < 1e-9 and abs(lrs[0.0]["hidden"] - 1e-3) < 1e-12
     assert all(lrs[e]["base"] == lrs[-1.0]["base"] and lrs[e]["qk_gain"] == lrs[-1.0]["qk_gain"] for e in lrs)
     with pytest.raises(ValueError, match="muon_width_exp"):

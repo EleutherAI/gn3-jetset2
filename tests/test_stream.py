@@ -56,19 +56,19 @@ def test_stream_uses_every_jet_once_and_bounds_disk(mirror: tuple[Path, Path, Pa
     peak = []
 
     def pack(raw: Path, out: Path, seed: int) -> None:
-        peak.append(len([p for p in work.iterdir()]))  # raw being packed plus packed shards present
+        peak.append(len([p for p in work.iterdir()]))  # Count the raw file being packed together with all packed shards currently in work.
         S.pack_convert(raw, out, seed, nproc=2)
 
     st = S.ShardStream(S.index_from_record(rec), work, fetch=S.fetch_local(mir), pack=pack, ahead=1)
     seen = []
     for i, path in st:
         src = np.load(path / "src_idx.npy")
-        assert sorted(src.tolist()) == list(range(N_SHARD))  # every jet of the shard, exactly once
+        assert sorted(src.tolist()) == list(range(N_SHARD))
         seen.append(i)
         assert not list(work.glob("*.h5")) or len(list(work.glob("*.h5"))) <= 1
     assert seen == [0, 1, 2]
     assert max(peak) <= 2, f"more than ahead + 1 shards on disk at once: {peak}"
-    assert not list(work.glob("*.h5")) and not list(work.glob("packed_*"))  # raw and consumed shards deleted
+    assert not list(work.glob("*.h5")) and not list(work.glob("packed_*"))
 
 
 def test_streamed_training_resumes_exactly(mirror: tuple[Path, Path, Path], tmp_path: Path) -> None:
@@ -81,9 +81,9 @@ def test_streamed_training_resumes_exactly(mirror: tuple[Path, Path, Path], tmp_
     run = lambda name, *a: subprocess.run([sys.executable, *common, "--name", name, "--stream_dir", str(tmp_path / f"st_{name}"), *a],
                                           check=True, capture_output=True, env=env, cwd=REPO)
     run("full", "--max_steps", "24")
-    run("part", "--max_steps", "10")  # stops inside shard 1 (8 steps per shard of 1024 jets at 2 x 64)
+    run("part", "--max_steps", "10")  # Stop inside shard 1 because each 1024-jet shard takes 8 steps at 2 x 64 jets.
     ck10 = torch.load(tmp_path / "part/ckpt_step10.pt", map_location="cpu", weights_only=False)
-    assert ck10["stream"]["shard"] == 1 and ck10["stream"]["offset"] == 4  # read now: the resumed run prunes it
+    assert ck10["stream"]["shard"] == 1 and ck10["stream"]["offset"] == 4  # Inspect ckpt_step10.pt before resuming because checkpoint pruning deletes it during the resumed run.
     run("part", "--max_steps", "24", "--resume", str(tmp_path / "part/ckpt_step10.pt"))
     full, part = (torch.load(tmp_path / n / "ckpt_step24.pt", map_location="cpu", weights_only=False) for n in ("full", "part"))
     for k in full["model"]:
@@ -96,7 +96,7 @@ def test_streamed_training_resumes_exactly(mirror: tuple[Path, Path, Path], tmp_
 def test_streamed_training_with_resampling_resumes_exactly(mirror: tuple[Path, Path, Path], tmp_path: Path) -> None:
     mir, rec, data = mirror
     cd = yaml.safe_load(open(CLASS_DICT))
-    cfg = tmp_path / "rs.yaml"  # synthetic weights are Exp(1) for every flavour: about 43% of the jets are kept at clip 2
+    cfg = tmp_path / "rs.yaml"  # Synthetic weights follow Exp(1) for every flavor, so clip 2 keeps about 43% of the jets.
     cfg.write_text(yaml.safe_dump({"clip": 2.0, "flavour_mean_weight": [1.0] * 6, "jet_class_weights": cd["jets"]["flavour_label"],
                                    "origin_class_weights": cd["tracks"]["ftagTruthOriginLabel"]}))
     val_h5 = tmp_path / "val.h5"
@@ -111,14 +111,14 @@ def test_streamed_training_with_resampling_resumes_exactly(mirror: tuple[Path, P
     run = lambda name, *a: subprocess.run([sys.executable, *common, "--name", name, "--stream_dir", str(tmp_path / f"st_{name}"), *a],
                                           check=True, capture_output=True, env=env, cwd=REPO)
     run("full", "--max_steps", "8")
-    run("part", "--max_steps", "4")  # shard 0 keeps about 440 jets: 3 steps at 2 x 64, so step 4 is inside shard 1
+    run("part", "--max_steps", "4")  # Stop inside shard 1 because shard 0 keeps about 440 jets, which gives 3 steps at 2 x 64 jets.
     ck4 = torch.load(tmp_path / "part/ckpt_step4.pt", map_location="cpu", weights_only=False)
     assert ck4["stream"]["shard"] == 1
     run("part", "--max_steps", "8", "--resume", str(tmp_path / "part/ckpt_step4.pt"))
     full, part = (torch.load(tmp_path / n / "ckpt_step8.pt", map_location="cpu", weights_only=False) for n in ("full", "part"))
     for k in full["model"]:
         assert torch.equal(full["model"][k], part["model"][k]), k
-    assert torch.equal(full["model"]["jet_cw"], torch.tensor(cd["jets"]["flavour_label"], dtype=torch.float32))  # weights from the config
+    assert torch.equal(full["model"]["jet_cw"], torch.tensor(cd["jets"]["flavour_label"], dtype=torch.float32))  # Verify that the model loaded jet class weights from the resampling config.
     loss = {n: {r["step"]: r["train/loss"] for r in map(json.loads, (tmp_path / n / "log.jsonl").read_text().splitlines())
                 if "train/loss" in r} for n in ("full", "part")}
     assert loss["full"] == loss["part"] and len(loss["full"]) == 8

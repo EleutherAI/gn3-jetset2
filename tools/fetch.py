@@ -88,7 +88,7 @@ def main() -> None:
     ap.add_argument("size", type=int)
     ap.add_argument("adler32")
     ap.add_argument("--path", required=True, help="/eos/opendata/... path")
-    # xrootd only by default: on a Colab VM, 32 xrootd processes read 184 MB/s and 64 HTTPS threads 9.7 MB/s.
+    # Default to xrootd only because 32 xrootd processes read 184 MB/s against 9.7 MB/s for 64 HTTPS threads on a Colab VM.
     ap.add_argument("--http", type=int, default=0)
     ap.add_argument("--xrd", type=int, default=48)
     ap.add_argument("--seconds", type=float, default=0)
