@@ -98,6 +98,10 @@ CUDA_VISIBLE_DEVICES= python -m pytest tests
 
 Only the optimizer-step comparison runs from this repository.
 
+## License
+
+This repository is under the Apache License 2.0 (`LICENSE`). `configs/salt/GN3EPCLV01_jetset2.yaml` comes from salt and stays under salt's MIT License (`NOTICE`).
+
 ## Credits
 
 - [salt](https://github.com/umami-hep/salt) (MIT License, Copyright 2024 CERN). Our port follows salt's GN3 model and training. `configs/salt/GN3EPCLV01_jetset2.yaml` is derived from salt's `GN3EPCLV01.yaml` and keeps salt's copyright and permission notice.

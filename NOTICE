@@ -1,0 +1,3 @@
+configs/salt/GN3EPCLV01_jetset2.yaml is derived from salt/configs/GN3/GN3EPCLV01.yaml in salt
+(https://github.com/umami-hep/salt, commit bf1e5431). Salt is Copyright 2024 CERN and is licensed under the
+MIT License. That file keeps salt's copyright notice and MIT permission notice, and the MIT License applies to it.
