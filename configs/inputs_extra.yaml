@@ -1,0 +1,3 @@
+# JetSet2 inputs that GN3 does not use, for --extra and --stream_extra. No run in results/ uses them.
+jets: [mass]
+tracks: [ptfrac, z0RelativeToBeamspot, z0RelativeToBeamspotUncertainty, d0RelativeToBeamspot, d0RelativeToBeamspotUncertainty]

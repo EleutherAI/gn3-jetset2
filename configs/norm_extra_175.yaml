@@ -1,0 +1,21 @@
+# Mean and std of the inputs in configs/inputs_extra.yaml, from tools/norm_extra.py on 1M jets of training file 175.
+jets:
+  mass:
+    mean: 24175.093644802477
+    std: 43194.44607884389
+tracks:
+  d0RelativeToBeamspot:
+    mean: -0.0007054539889715704
+    std: 0.5438488567935019
+  d0RelativeToBeamspotUncertainty:
+    mean: 0.0693026434553864
+    std: 0.11917641589501593
+  ptfrac:
+    mean: 0.059236830311260404
+    std: 4.954532576108507
+  z0RelativeToBeamspot:
+    mean: -0.012450890678603513
+    std: 38.70994227236664
+  z0RelativeToBeamspotUncertainty:
+    mean: 0.2358078520687034
+    std: 0.5354270447131334
